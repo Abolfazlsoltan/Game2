@@ -1,14 +1,15 @@
 # Small Warriors
 
-نبرد ارتش آدمک‌ها برای اندروید. نسخهٔ ۱.۰ میدان روز، سه تپهٔ طلا، صف ارتش، کنترل مستقیم با دکمهٔ حمله و مهارت، ضربه از پشت، و سه جادوی فراخوان، درمان و لرزه را دارد. الهام از بازی‌های استراتژی خطی مثل Stick War Legacy، با نام، ظاهر و ارتش مخصوص همین بازی.
+نبرد ارتش آدمک‌ها برای اندروید. نسخهٔ ۱.۱ کل میدان را مثل بازی‌های کلاسیک استراتژی خطی نشان می‌دهد: قلعهٔ خودی، رگهٔ طلا و قلعهٔ دشمن با هم دیده می‌شوند. نوار آموزش پایین صفحه است، سرباز انتخاب‌شده نزدیک دشمن خودش می‌زند، نیزه‌دار از روبه‌رو مقاوم‌تر است، و قلعه را می‌شود تا سه سطح تقویت کرد.
 
-A landscape stick-legion strategy game for Android, built with Godot 4.5. نسخه ۰.۹ میدان را نزدیک‌تر نشان می‌دهد: دوربین دنبال سرباز انتخاب‌شده می‌رود، کشیدن میدان اطراف را نشان می‌دهد، و دکمه‌های آموزش مثل بازی‌های اندرویدی بالای صفحه است.
+A landscape stick-legion strategy game for Android, built with Godot 4.5. Version 1.1 keeps both statues and the center vein on screen, puts training on a bottom bar, and lets a selected soldier auto-attack while you steer.
 
 ## Play
 - Miners haul gold from the center vein back to your statue. A miner you control digs faster.
 - Train Miner, Sword, Archer, Spear, Mage, and Giant. New troops unlock as the campaign advances.
 - **حمله** sends the line at their statue. Spears and swords take the front. Archers and mages hold a firing line behind them. **دفاع** holds your road. **عقب‌نشینی** pulls everyone, miners included, back behind the wall.
-- Tap a soldier to take direct control. They stop following the army order, a star marks them, and their hits land twice as hard. The stick moves them. The round button is their skill.
+- Tap a soldier to take direct control. They stop following the army order, a star marks them, and their hits land twice as hard. They strike anyone already in range. The stick moves them. The red button forces an attack. The smaller button is their skill.
+- **تقویت قلعه** spends gold, up to three times, for more statue health and population.
 - Destroy the enemy statue. If yours falls, the battle is lost.
 - Twelve campaign battles with progressive unit unlocks and star records.
 - Three campaign difficulty levels; higher difficulty increases enemy statue health, damage, and starting gold. Your choice is saved.

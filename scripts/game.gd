@@ -12,11 +12,11 @@ const MINE_X := 640.0
 const MINE_Y := 512.0
 const GOLD_PILES: Array[Vector2] = [Vector2(548, 498), Vector2(640, 526), Vector2(734, 494)]
 const BAG_MAX := 90.0
-const JOY_C := Vector2(108, 628)
-const ACT_C := Vector2(1172, 628)
-const SKILL_C := Vector2(1044, 628)
-const JOY_R := 58.0
-const CAM_ZOOM := 1.78
+const JOY_C := Vector2(96, 540)
+const ACT_C := Vector2(1196, 540)
+const SKILL_C := Vector2(1090, 540)
+const JOY_R := 52.0
+const CAM_ZOOM := 1.22
 const CAM_FOCUS := Vector2(640.0, 368.0)
 
 const GOLD := Color("#e2b34a")
@@ -101,6 +101,7 @@ var ending := ""
 var ending_t := 0.0
 var result_stars := 0
 var miner_warned := false
+var bastion := 0
 var spell_cd: Array[float] = [0.0, 0.0, 0.0]
 var aiming := false
 var aim := Vector2.ZERO
@@ -320,11 +321,12 @@ func _stage() -> Dictionary:
 
 func _pop_limit() -> int:
 	var base := int(_stage()["cap"])
+	var bonus := bastion * 2
 	if game_mode == "survival":
-		return mini(48, base + maxi(0, survival_wave - 1) * 2)
+		return mini(52, base + maxi(0, survival_wave - 1) * 2 + bonus)
 	if game_mode == "tournament":
-		return mini(40, base + tournament_round * 2)
-	return base
+		return mini(48, base + tournament_round * 2 + bonus)
+	return base + bonus
 
 func _difficulty_health_multiplier() -> float:
 	match difficulty:
@@ -400,8 +402,9 @@ func _begin(index: int) -> void:
 	spell_cd[0] = 0.0
 	spell_cd[1] = 0.0
 	spell_cd[2] = 0.0
-	cam_x = 420.0
-	cam_y = 508.0
+	bastion = 0
+	cam_x = 640.0
+	cam_y = 500.0
 	cam_nudge = 0.0
 	_toast(_stage_name_fa(stage_i))
 
@@ -728,11 +731,23 @@ func _manual(u: Dictionary, dt: float, stick: Vector2) -> void:
 		u["facing"] = 1.0 if aim.x >= float(u["x"]) else -1.0
 	if str(u["kind"]) == "MINER":
 		_dig(u, dt, true)
-	if action_held and str(u["kind"]) != "MINER":
+		return
+	var fleeing := false
+	if v.length() > 0.55:
+		var near := _nearest_foe(u, 96.0)
+		if near >= 0 and (float(units[near]["x"]) - float(u["x"])) * v.x < -6.0:
+			fleeing = true
+	if action_held:
 		if not _try_attack(u):
-			_loose_shot(u)
-	elif action_held and str(u["kind"]) == "MINER":
-		_dig(u, dt, true)
+			if bool(STATS[str(u["kind"])]["melee"]):
+				u["x"] = float(u["x"]) + float(u["facing"]) * 78.0 * dt
+				u["moving"] = true
+				u["swing"] = maxf(float(u["swing"]), 0.16)
+				_maybe_statue(u)
+			else:
+				_loose_shot(u)
+	elif not fleeing:
+		_try_attack(u)
 
 func _miner_ai(u: Dictionary, dt: float) -> void:
 	var side := int(u["side"])
@@ -784,7 +799,7 @@ func _dig(u: Dictionary, dt: float, boosted: bool) -> void:
 		return
 	if float(u["bag"]) >= BAG_MAX:
 		return
-	var rate := 36.0 if boosted else 18.0
+	var rate := 52.0 if boosted else 28.0
 	u["bag"] = minf(BAG_MAX, float(u["bag"]) + rate * dt)
 	u["anim"] = float(u["anim"]) + dt * 13.0
 	if float(u.get("action_t", 0.0)) <= 0.0:
@@ -1022,11 +1037,14 @@ func _hurt(u: Dictionary, amount: float, from_x: float) -> void:
 	var behind := (from_x - float(u["x"])) * float(u.get("facing", 1.0)) < -8.0
 	if behind:
 		amount *= 1.7
-	if str(u["kind"]) == "SPEAR" and float(u["block"]) > 0.0:
+	if str(u["kind"]) == "SPEAR":
 		var facing_hit := (from_x - float(u["x"])) * float(u["facing"])
 		if facing_hit >= -4.0:
-			amount *= 0.18
-			_floater(Vector2(float(u["x"]), float(u["y"]) - 64.0), "BLOCK", Color("#d5e6f7"))
+			if float(u["block"]) > 0.0:
+				amount *= 0.18
+				_floater(Vector2(float(u["x"]), float(u["y"]) - 64.0), "BLOCK", Color("#d5e6f7"))
+			else:
+				amount *= 0.62
 	u["hp"] = float(u["hp"]) - amount
 	u["flash"] = 0.1
 	u["hurt_t"] = 0.24
@@ -1039,7 +1057,7 @@ func _hurt(u: Dictionary, amount: float, from_x: float) -> void:
 		u["dead"] = 0.55
 		u["bag"] = 0.0
 		if int(u["id"]) == selected_id:
-			selected_id = -1
+			_select_fallback()
 		_burst(Vector2(float(u["x"]), float(u["y"]) - 24.0), RED if int(u["side"]) == 1 else BLUE, 8)
 		_sfx("die")
 
@@ -1061,20 +1079,63 @@ func _enemy_think() -> void:
 			queued_miners += 1
 	if miners + queued_miners < int(stg["miners"]):
 		_enqueue(1, "MINER")
-	elif _military(1) < int(stg["atk"]) + 3:
-		_enqueue(1, _roll(stg["mix"]))
-	var eh := enemy_hp / maxf(1.0, enemy_max)
-	var pushed := false
-	for u in units:
-		if int(u["side"]) == 0 and str(u["kind"]) != "MINER" and float(u["dead"]) <= 0.0 and float(u["x"]) > 760.0:
-			pushed = true
-			break
-	if pushed and _military(1) < int(stg["atk"]):
 		e_order = "defend"
-	elif eh < 0.35 or _military(1) >= int(stg["atk"]):
+		return
+	var army := _military(1)
+	var want := int(stg["atk"]) + 2
+	if army < want and enemy_queue.size() < 3:
+		var pick := _roll(stg["mix"])
+		if pick == "GIANT" and _count_kind(1, "SPEAR") + _count_kind(1, "SWORD") < 2:
+			pick = "SWORD"
+		_enqueue(1, pick)
+	var player_push := false
+	var player_army := 0
+	for u in units:
+		if int(u["side"]) == 0 and str(u["kind"]) != "MINER" and float(u["dead"]) <= 0.0:
+			player_army += 1
+			if float(u["x"]) > 720.0:
+				player_push = true
+	var eh := enemy_hp / maxf(1.0, enemy_max)
+	if eh < 0.28 and army < int(stg["atk"]):
+		e_order = "defend"
+	elif player_push and army + 1 < player_army:
+		e_order = "defend"
+	elif army >= int(stg["atk"]) or (player_army == 0 and army >= 2 and battle_time > 16.0):
 		e_order = "attack"
 	else:
 		e_order = "defend"
+
+func _select_fallback() -> void:
+	selected_id = -1
+	aiming = false
+	for u in units:
+		if int(u["side"]) == 0 and str(u["kind"]) != "MINER" and float(u["dead"]) <= 0.0:
+			selected_id = int(u["id"])
+			return
+	for u2 in units:
+		if int(u2["side"]) == 0 and float(u2["dead"]) <= 0.0:
+			selected_id = int(u2["id"])
+			return
+
+func _bastion_cost() -> int:
+	return 160 + bastion * 120
+
+func _reinforce() -> void:
+	if bastion >= 3:
+		_toast("قلعه به حداکثر رسیده")
+		return
+	var cost := _bastion_cost()
+	if gold < cost:
+		_toast("تقویت قلعه " + str(cost) + " طلا می‌خواهد")
+		_sfx("ui")
+		return
+	gold -= cost
+	bastion += 1
+	player_max += 320.0
+	player_hp = minf(player_max, player_hp + 320.0)
+	_toast("قلعه سطح " + str(bastion) + " — جان و جمعیت بیشتر")
+	_sfx("train")
+	_burst(Vector2(HOME_X, 470.0), BLUE, 12)
 
 func _roll(mix: Array) -> String:
 	var total := 0.0
@@ -1094,7 +1155,7 @@ const SPELLS: Array[Dictionary] = [
 ]
 
 func _spell_rect(i: int) -> Rect2:
-	return Rect2(430.0 + float(i) * 138.0, 228.0, 128.0, 40.0)
+	return Rect2(820.0 + float(i) * 150.0, 64.0, 144.0, 42.0)
 
 func _cast_spell(index: int) -> void:
 	if index < 0 or index > 2:
@@ -1458,17 +1519,13 @@ func _pointer_move(id: int, screen_pos: Vector2) -> void:
 		return
 	var rec: Dictionary = pointers[id]
 	rec["p"] = _to_game(screen_pos)
-	if str(rec["kind"]) == "field" or str(rec["kind"]) == "pan" or str(rec["kind"]) == "aim":
+	if str(rec["kind"]) == "field" or str(rec["kind"]) == "aim":
 		var delta := Vector2(rec["p"]) - Vector2(rec["o"])
 		var archer := _controlled_kind() == "ARCHER"
-		if archer and screen == "battle" and (str(rec["kind"]) == "aim" or delta.length() > 18.0):
+		if archer and screen == "battle" and (str(rec["kind"]) == "aim" or delta.length() > 16.0):
 			rec["kind"] = "aim"
 			aiming = true
 			aim = _ui_to_world(rec["p"])
-		elif str(rec["kind"]) == "field" and delta.length() > 28.0 and screen == "battle":
-			rec["kind"] = "pan"
-		if str(rec["kind"]) == "pan":
-			cam_nudge = -delta.x / CAM_ZOOM
 	pointers[id] = rec
 	if str(rec["kind"]) == "joy":
 		_set_joy(rec["p"])
@@ -1578,6 +1635,8 @@ func _click(id: String) -> void:
 		_set_order("defend")
 	elif id == "order_garrison":
 		_set_order("garrison")
+	elif id == "bastion":
+		_reinforce()
 	elif id.begins_with("spell_"):
 		_cast_spell(int(id.trim_prefix("spell_")))
 	elif id.begins_with("train_"):
@@ -1612,7 +1671,7 @@ func _restart_current_mode() -> void:
 func _field_tap(p: Vector2) -> void:
 	if screen != "battle" or paused or ending != "" or intro_t > 0.0:
 		return
-	if p.y < 168.0:
+	if p.y < 162.0 or p.y > 612.0:
 		return
 	var world := _ui_to_world(p)
 	var best := -1
@@ -1678,8 +1737,10 @@ func _hit_button(p: Vector2) -> String:
 			if Rect2(470, 428, 340, 52).has_point(p):
 				return "to_map"
 			return ""
-		if Rect2(12, 12, 64, 72).has_point(p):
+		if Rect2(10, 8, 52, 40).has_point(p):
 			return "pause"
+		if _bastion_rect().has_point(p):
+			return "bastion"
 		if _order_rect(0).has_point(p):
 			return "order_attack"
 		if _order_rect(1).has_point(p):
@@ -1695,10 +1756,10 @@ func _hit_button(p: Vector2) -> String:
 	return ""
 
 func _order_rect(i: int) -> Rect2:
-	return Rect2(16.0 + float(i) * 132.0, 176.0, 124.0, 40.0)
+	return Rect2(12.0 + float(i) * 148.0, 64.0, 140.0, 42.0)
 
 func _train_rect(i: int) -> Rect2:
-	return Rect2(240.0 + float(i) * 170.0, 8.0, 162.0, 80.0)
+	return Rect2(10.0 + float(i) * 210.0, 626.0, 202.0, 86.0)
 
 func _stage_rect(i: int) -> Rect2:
 	var col := i % 4
@@ -1708,24 +1769,13 @@ func _stage_rect(i: int) -> Rect2:
 func _ui_to_world(p: Vector2) -> Vector2:
 	return (p - CAM_FOCUS) / CAM_ZOOM + Vector2(cam_x, cam_y)
 
-func _follow_camera(dt: float) -> void:
-	var follow := 460.0
-	var idx := _index_of(selected_id)
-	if idx >= 0:
-		follow = float(units[idx]["x"])
-	else:
-		var front := HOME_X + 90.0
-		for u in units:
-			if int(u["side"]) == 0 and str(u["kind"]) != "MINER" and float(u["dead"]) <= 0.0:
-				front = maxf(front, float(u["x"]))
-		follow = front
-	if not _pointer_kind("pan"):
-		cam_nudge = lerpf(cam_nudge, 0.0, 1.0 - exp(-2.2 * dt))
-	var half := (W * 0.5) / CAM_ZOOM
-	var target := clampf(follow + cam_nudge, half + 6.0, W - half - 6.0)
-	var blend := 1.0 - exp(-5.8 * dt)
-	cam_x = lerpf(cam_x, target, blend)
-	cam_y = lerpf(cam_y, 508.0, blend)
+func _bastion_rect() -> Rect2:
+	return Rect2(12.0, 114.0, 196.0, 40.0)
+
+func _follow_camera(_dt: float) -> void:
+	cam_x = 640.0
+	cam_y = 500.0
+	cam_nudge = 0.0
 
 func _draw() -> void:
 	var viewport_size := get_viewport_rect().size
@@ -1923,6 +1973,9 @@ func _draw_statue(x: float, ratio: float, friendly: bool) -> void:
 	# نوار سلامت بالای مجسمه
 	draw_rect(Rect2(x - 48, 300, 96, 8), Color(0, 0, 0, 0.62))
 	draw_rect(Rect2(x - 46, 302, 92.0 * clampf(ratio, 0.0, 1.0), 4), team)
+	if friendly:
+		for i in 3:
+			draw_circle(Vector2(x - 18.0 + float(i) * 18.0, 286.0), 4.2, GOLD if i < bastion else Color(1, 1, 1, 0.28))
 
 func _draw_shot(p: Dictionary) -> void:
 	var a := Vector2(float(p["x"]), float(p["y"]))
@@ -1974,7 +2027,7 @@ func _draw_fort(x: float, friendly: bool) -> void:
 
 func _draw_stick(u: Dictionary) -> void:
 	var kind := str(u["kind"])
-	var sc := float(STATS[kind]["scale"]) * 1.28
+	var sc := float(STATS[kind]["scale"]) * 1.36
 	var x := float(u["x"])
 	var y := float(u["y"])
 	var facing := float(u.get("facing", 1.0))
@@ -2007,6 +2060,8 @@ func _draw_stick(u: Dictionary) -> void:
 	var head := Vector2(neck.x + facing * 1.2 * sc, ground_y - 64.0 * sc - bob)
 	var thick := (6.6 if kind == "GIANT" else 4.25) * sc
 	var thin := thick * 0.82
+	var team_col := BLUE if friendly else RED
+	_draw_ellipse_shape(Vector2(x, y + 5.0), Vector2(26.0 * sc, 8.0 * sc), Color(team_col.r, team_col.g, team_col.b, 0.42))
 	_draw_ellipse_shape(Vector2(x, y + 3.0), Vector2((20.0 if kind == "GIANT" else 14.0) * sc, 4.4 * sc), Color(0, 0, 0, 0.32))
 	if moving:
 		draw_circle(Vector2(x - facing * 8.0 * sc, y + 1.0), 2.4 * sc, Color(0.72, 0.64, 0.5, 0.28))
@@ -2063,7 +2118,7 @@ func _draw_stick(u: Dictionary) -> void:
 	_limb(shoulder, back_hand, thin * 0.78, body)
 	_limb(shoulder, elbow, thin * 0.88, body)
 	_limb(elbow, hand, thin * 0.8, body)
-	draw_line(hip + Vector2(-6.5 * sc, -1.0 * sc), hip + Vector2(6.5 * sc, 1.0 * sc), BLUE if friendly else RED, 2.3 * sc, true)
+	draw_line(hip + Vector2(-8.0 * sc, -2.0 * sc), hip + Vector2(8.0 * sc, 2.0 * sc), team_col, 4.4 * sc, true)
 	if kind == "MAGE":
 		draw_colored_polygon(PackedVector2Array([
 			head + Vector2(-6.5 * sc, -1.0 * sc),
@@ -2223,37 +2278,49 @@ func _draw_battle_ui() -> void:
 		mode_label = "بقا · موج " + str(survival_wave)
 	elif game_mode == "tournament":
 		mode_label = "مسابقه · دور " + str(tournament_round) + "/5"
-	draw_rect(Rect2(0, 0, W, 96), Color(0.035, 0.045, 0.07, 0.78))
-	draw_line(Vector2(0, 96), Vector2(W, 96), Color(GOLD.r, GOLD.g, GOLD.b, 0.55), 1.5)
-	_button(Rect2(12, 12, 64, 72), "II", MUTED, true)
-	_pill(Rect2(86, 12, 144, 34), str(gold) + " طلا", GOLD)
-	_pill(Rect2(86, 50, 144, 34), str(_pop(0)) + "/" + str(_pop_limit()), BONE)
-	for i in KIND_ORDER.size():
-		_draw_train(i)
+	draw_rect(Rect2(0, 0, W, 58), Color(0.035, 0.045, 0.07, 0.9))
+	draw_line(Vector2(0, 58), Vector2(W, 58), Color(GOLD.r, GOLD.g, GOLD.b, 0.7), 1.6)
+	draw_rect(Rect2(0, 612, W, 108), Color(0.035, 0.045, 0.07, 0.92))
+	draw_line(Vector2(0, 612), Vector2(W, 612), Color(GOLD.r, GOLD.g, GOLD.b, 0.65), 1.6)
+	_button(Rect2(10, 8, 52, 40), "II", MUTED, true)
+	_pill(Rect2(70, 8, 150, 40), str(gold) + " طلا", GOLD)
+	_pill(Rect2(228, 8, 118, 40), str(_pop(0)) + "/" + str(_pop_limit()), BONE)
+	_text(mode_label, Vector2(470, 34), 18, BONE)
+	_bar(Rect2(760, 14, 220, 10), player_hp / maxf(1.0, player_max), BLUE)
+	_bar(Rect2(1000, 14, 220, 10), enemy_hp / maxf(1.0, enemy_max), RED)
+	_text("قلعه " + str(int(player_hp)), Vector2(760, 44), 13, Color("#c5d8ee"))
+	_text("دشمن " + str(int(enemy_hp)), Vector2(1000, 44), 13, Color("#f0c2bc"))
 	for i in 3:
 		var names: Array = ["حمله", "دفاع", "عقب‌نشینی"]
 		var ids: Array = ["attack", "defend", "garrison"]
 		var on: bool = p_order == str(ids[i])
 		_button(_order_rect(i), names[i], GOLD if on else Color("#8d97a5"), true, on)
+	var bastion_ready := bastion < 3 and gold >= _bastion_cost()
+	var bastion_label := "قلعه حداکثر" if bastion >= 3 else "تقویت قلعه " + str(_bastion_cost())
+	_button(_bastion_rect(), bastion_label, BLUE if bastion_ready else MUTED, bastion < 3, bastion_ready)
 	for i in 3:
 		var spell: Dictionary = SPELLS[i]
 		var ready := spell_cd[i] <= 0.0 and gold >= int(spell["cost"])
-		_button(_spell_rect(i), str(spell["name"]) + "  " + str(int(spell["cost"])), Color("#7eb6ff") if ready else MUTED, gold >= int(spell["cost"]) or spell_cd[i] > 0.0, ready)
+		_button(_spell_rect(i), str(spell["name"]) + " " + str(int(spell["cost"])), Color("#7eb6ff") if ready else MUTED, true, ready)
 		if spell_cd[i] > 0.0:
 			var ratio := 1.0 - clampf(spell_cd[i] / float(spell["cd"]), 0.0, 1.0)
 			var r := _spell_rect(i)
-			_bar(Rect2(r.position.x + 6.0, r.position.y + r.size.y - 6.0, r.size.x - 12.0, 4.0), ratio, Color("#7eb6ff"))
-	_text(mode_label, Vector2(860, 168), 14, BONE)
-	_bar(Rect2(430, 188, 250, 8), player_hp / maxf(1.0, player_max), BLUE)
-	_bar(Rect2(860, 188, 250, 8), enemy_hp / maxf(1.0, enemy_max), RED)
-	_text("قلعه " + str(int(player_hp)), Vector2(430, 212), 12, MUTED)
-	_text("دشمن " + str(int(enemy_hp)), Vector2(860, 212), 12, MUTED)
+			_bar(Rect2(r.position.x + 8.0, r.position.y + r.size.y - 6.0, r.size.x - 16.0, 4.0), ratio, Color("#7eb6ff"))
+	var sel := _index_of(selected_id)
+	if sel >= 0:
+		var su: Dictionary = units[sel]
+		var chip := Rect2(470, 114, 340, 40)
+		_pill(chip, _unit_name_fa(str(su["kind"])) + "  ·  " + _ability_label(str(su["kind"])), GOLD)
+		var hp_ratio := clampf(float(su["hp"]) / maxf(1.0, float(su["max_hp"])), 0.0, 1.0)
+		_bar(Rect2(478, 146, 324, 6), hp_ratio, GREEN)
+	for i in KIND_ORDER.size():
+		_draw_train(i)
 	_draw_joy()
 	_draw_action()
 	if toast_t > 0.0:
-		_pill(Rect2(390, 118, 500, 36), toast, Color("#d7e2ef"))
+		_pill(Rect2(340, 168, 600, 36), toast, Color("#d7e2ef"))
 	if hint_t > 0.0 and stage_i == 0 and game_mode == "campaign":
-		_text("معدن‌چی‌ها خودشان طلا می‌آورند. نیرو را لمس کن، با جوی‌استیک ببر، دکمهٔ بزرگ حمله است.", Vector2(250, 286), 15, Color("#173047"))
+		_pill(Rect2(250, 214, 780, 40), "هر دو قلعه پیدا است. معدن‌چی طلا می‌آورد. پایین نیرو بساز. سرباز را لمس کن.", Color("#d7e2ef"))
 	if intro_t > 0.0:
 		draw_rect(Rect2(0, 0, W, H), Color(0, 0, 0, 0.45))
 		_text(_stage_name_fa(stage_i), Vector2(430, 300), 32, GOLD)
@@ -2374,7 +2441,7 @@ func _draw_menu() -> void:
 		total += int(s)
 	_text("پیروزی‌ها " + str(wins) + "  ·  ستاره‌ها " + str(total) + "/" + str(stars.size() * 3), Vector2(80, 614), 13, MUTED)
 	_text("رکورد بقا: موج " + str(best_wave) + "  ·  قهرمانی‌ها: " + str(tournament_wins), Vector2(80, 640), 12, GOLD)
-	_text("نسخه ۱.۰ — مثل نبردهای جانبی اندروید: معدن، صف، حمله", Vector2(80, 684), 13, Color("#c5d0dc"))
+	_text("نسخه ۱.۱ — میدان کامل، نوار آموزش پایین، کنترل مستقیم", Vector2(80, 684), 13, Color("#c5d0dc"))
 
 func _draw_map() -> void:
 	_draw_sky()
@@ -2405,16 +2472,16 @@ func _draw_help() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color("#121820"))
 	_text("راهنمای بازی", Vector2(78, 78), 32, GOLD)
 	var lines := [
-		"معدن‌چی به معدن می‌رود، طلا جمع می‌کند و آن را به پایگاه می‌آورد.",
-		"از نوار بالا نیرو آموزش بده. جمعیت و طلا را نگاه کن.",
-		"حمله، دفاع و عقب‌نشینی را از سمت چپ انتخاب کن.",
-		"برای کنترل مستقیم، روی یکی از نیروهای خودت ضربه بزن. دوربین دنبالش می‌رود و آرام درمان می‌شود.",
-		"میدان را بکش تا اطراف را ببینی. اگر کماندار را گرفته‌ای، کشیدن هدف تیر است.",
-		"دکمهٔ قرمز بزرگ حمله است. دکمهٔ کوچک‌تر کنارش مهارت ویژه است.",
-		"فراخوان، درمان و لرزه جادوهای میدان‌اند و طلا می‌خواهند.",
-		"ضربه از پشت آسیب بیشتری می‌زند. نیزه‌دار با مهارت سپر می‌گیرد.",
-		"اگر قلعهٔ تو از بین برود، مرحله را می‌بازی؛ هدف هر مرحله را بررسی کن.",
-		"برای مکث یا ادامهٔ بازی از دکمهٔ بالای سمت چپ استفاده کن.",
+		"کل میدان پیدا است: قلعهٔ تو سمت چپ، قلعهٔ دشمن سمت راست، طلا وسط.",
+		"معدن‌چی کیسه را پر می‌کند و به قلعه برمی‌گرداند. بدون معدن‌چی طلا قطع می‌شود.",
+		"نوار پایین مثل بازی‌های اندرویدی نیرو می‌سازد. جمعیت و طلا را نگاه کن.",
+		"حمله لشکر را جلو می‌فرستد، دفاع خط را نگه می‌دارد، عقب‌نشینی همه را برمی‌گرداند.",
+		"سرباز را لمس کن. جوی‌استیک او را می‌برد و نزدیک دشمن خودش ضربه می‌زند.",
+		"دکمهٔ قرمز حملهٔ مستقیم است. دکمهٔ کوچک مهارت است: جهش، رگبار، سپر، انفجار، کوبش.",
+		"نیزه‌دار از روبه‌رو کمتر آسیب می‌بیند. ضربه از پشت سنگین‌تر است.",
+		"تقویت قلعه جان و ظرفیت جمعیت را زیاد می‌کند. سه سطح دارد.",
+		"فراخوان، درمان و لرزه جادوی میدان‌اند و طلا می‌خواهند.",
+		"اگر قلعهٔ تو فرو بریزد باخت است. هدف هر مرحله را از متن ورود بخوان.",
 	]
 	for i in lines.size():
 		_text(lines[i], Vector2(82, 130 + i * 42), 16, BONE)
