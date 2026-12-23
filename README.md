@@ -27,9 +27,10 @@
 
 پیش‌نیازها:
 - JDK 21
-- Android SDK Platform 37
-- Gradle 9.4.1
-- Android Studio سازگار با Android Gradle Plugin 9.4.1
+- Android SDK Platform 36
+- Android Gradle Plugin 8.9.1
+- Kotlin 2.3.20
+- Gradle 8.11.1
 
 ابتدا مدل‌های کماندار را دریافت کن:
 
