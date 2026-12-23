@@ -5,6 +5,9 @@ local.properties
 .DS_Store
 build/
 **/build/
+# Three.js ships its runtime distribution inside the APK; do not ignore this nested directory.
+!app/src/main/assets/shared/three/build/
+!app/src/main/assets/shared/three/build/**
 app/src/main/assets/models/*.glb
 *.jks
 *.keystore
