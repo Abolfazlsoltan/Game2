@@ -1,5 +1,10 @@
-.godot/
+*.iml
+.gradle/
+.idea/
+local.properties
+.DS_Store
 build/
-*.tmp
-*.log
-export.cfg
+**/build/
+app/src/main/assets/models/*.glb
+*.jks
+*.keystore

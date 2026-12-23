@@ -1,38 +1,62 @@
-# Small Warriors
+# Avatar Studio — Android
 
-نبرد ارتش آدمک‌ها برای اندروید. نسخهٔ ۱.۱ کل میدان را مثل بازی‌های کلاسیک استراتژی خطی نشان می‌دهد: قلعهٔ خودی، رگهٔ طلا و قلعهٔ دشمن با هم دیده می‌شوند. نوار آموزش پایین صفحه است، سرباز انتخاب‌شده نزدیک دشمن خودش می‌زند، نیزه‌دار از روبه‌رو مقاوم‌تر است، و قلعه را می‌شود تا سه سطح تقویت کرد.
+استودیوی ساخت و شخصی‌سازی شخصیت سه‌بعدی برای اندروید؛ بر پایهٔ Jetpack Compose و SceneView.
 
-A landscape stick-legion strategy game for Android, built with Godot 4.5. Version 1.1 keeps both statues and the center vein on screen, puts training on a bottom bar, and lets a selected soldier auto-attack while you steer.
+## امکانات نسخهٔ اولیه
 
-## Play
-- Miners haul gold from the center vein back to your statue. A miner you control digs faster.
-- Train Miner, Sword, Archer, Spear, Mage, and Giant. New troops unlock as the campaign advances.
-- **حمله** sends the line at their statue. Spears and swords take the front. Archers and mages hold a firing line behind them. **دفاع** holds your road. **عقب‌نشینی** pulls everyone, miners included, back behind the wall.
-- Tap a soldier to take direct control. They stop following the army order, a star marks them, and their hits land twice as hard. They strike anyone already in range. The stick moves them. The red button forces an attack. The smaller button is their skill.
-- **تقویت قلعه** spends gold, up to three times, for more statue health and population.
-- Destroy the enemy statue. If yours falls, the battle is lost.
-- Twelve campaign battles with progressive unit unlocks and star records.
-- Three campaign difficulty levels; higher difficulty increases enemy statue health, damage, and starting gold. Your choice is saved.
-- Endless Survival: enemy waves grow stronger; best wave is saved locally.
-- Five-round Tournament with escalating enemy rosters and a saved win record.
+- ساخت و ویرایش شخصیت سه‌بعدی رویه‌ای با تغییر رنگ پوست، مو، چشم، فرم صورت و ریش
+- چهار مدل مو و چهار سبک پوشاک قابل تغییر
+- تنظیم پهنای اندام و رنگ لباس
+- قالب‌های آمادهٔ معدنچی، شمشیرزن، کماندار، نیزه‌دار، جادوگر و غول با الهام از کلاس‌های Small Warriors
+- پیش‌نمایش سه‌بعدی قابل چرخش و بزرگ‌نمایی
+- حرکت‌های ایستادن، راه رفتن، دویدن، پرش و رقص روی ریگ رویه‌ای
+- بخش جداگانه برای پنج مدل سه‌بعدی کماندار Stickman-Archer با کلیپ‌های Idle، Walk، Run و Jump
+- ذخیرهٔ محلی شخصیت‌های ساخته‌شده روی گوشی
+- رابط فارسی، راست‌به‌چپ و حالت تاریک
 
-## Download the APK
-Each push to `main` runs **Build Android APK**.
+## پروژه‌ها و منابع استفاده‌شده
 
-1. Open the **Actions** tab.
-2. Open the latest successful run.
-3. Download the artifact `SmallWarriors-Android-APK`.
-4. Unzip it and install `SmallWarriors.apk` on an Android phone.
+- [SceneView](https://github.com/sceneview/sceneview) — نمایش GLB سه‌بعدی در Jetpack Compose؛ مجوز Apache-2.0.
+- مدل‌های پنج‌رنگ کماندار از مخزن [Stickman-Archer](https://github.com/Abolfazlsoltan/Stickman-Archer) خود پروژه.
+- ایدهٔ قالب‌های آمادهٔ معدنچی، شمشیرزن، کماندار، نیزه‌دار، جادوگر و غول از پروژهٔ [Game2 / Small Warriors](https://github.com/Abolfazlsoltan/Game2).
+- سیستم ریگ دوبعدی و IK پروژهٔ [stickman_archer](https://github.com/Abolfazlsoltan/stickman_archer) به‌عنوان مرجع طراحی ابزارهای شخصیت.
 
-The APK is a debug build for testing. Landscape only. Campaign progress, survival records, tournament wins, and sound preferences are stored at `user://small_warriors.cfg`.
+کد نوشته‌شده برای این برنامه تحت MIT منتشر می‌شود. مجوز SceneView مستقل و Apache-2.0 است. مجوز و حقوق هر مدل یا دارایی خارجی باید جداگانه رعایت شود.
 
-## Desktop keys
-`WASD` move the selected soldier. `J` or `Space` uses their skill. `1-6` train. `F` attack, `G` defend, `H` garrison. `Esc` pauses.
+## ساخت APK
 
-## Local run
-Godot 4.5. Open `project.godot` and press F5.
+پیش‌نیازها:
+- JDK 21
+- Android SDK Platform 37
+- Gradle 9.4.1
+- Android Studio سازگار با Android Gradle Plugin 9.4.1
 
+ابتدا مدل‌های کماندار را دریافت کن:
 
-### Character rendering
+    bash scripts/download-models.sh
 
-Version 0.9 uses an original silhouette-first art pass inspired by the readability of classic side-view stick-army strategy games. Soldiers have dark, articulated limbs and rounded heads; miners carry a lamp, pickaxe and gold sack; swordsmen use a crested helmet and metal chest plate; archers carry a hood, quiver and bow; spear units have a shield; mages wear a pointed hood and cloak with a glowing focus; giants have a broad stone-like silhouette and heavy club. Friendly and enemy gear use separate muted accents. Walking, running, jumping, mining, spell gestures, hit reactions, selection and health bars remain part of the existing animated 2.5D renderer. This is original procedural art, not copied sprites or full 3D Skeleton3D models.
+سپس پروژه را در Android Studio باز کن یا با Gradle بساز:
+
+    gradle assembleDebug
+
+APK در مسیر زیر ساخته می‌شود:
+
+    app/build/outputs/apk/debug/app-debug.apk
+
+## دریافت APK از GitHub
+
+هر push روی شاخهٔ main، گردش‌کار Build Android APK را اجرا می‌کند. از بخش Actions آخرین اجرای موفق را باز کن و artifact با نام Avatar-Studio-Android-APK را دریافت کن.
+
+## محدودیت‌های نسخهٔ اولیه
+
+- ویرایشگر اصلی از هندسهٔ سه‌بعدی رویه‌ای قابل تغییر استفاده می‌کند؛ قالب‌های شش کلاس Small Warriors ظاهرهای الهام‌بخش هستند، نه مدل‌های کامل و کپی‌شدهٔ بازی.
+- پنج فایل GLB کماندار هنگام ساخت APK از مخزن Stickman-Archer دریافت می‌شوند تا فایل‌های باینری سنگین تکراری در این مخزن ذخیره نشوند. پس از ساخت، مدل‌ها داخل APK قرار می‌گیرند و نمایششان آفلاین است.
+- مدل کماندار فقط کلیپ‌های Idle، Walk، Run و Jump را دارد. رقص اختصاصی موشن‌کپچر، ویرایش اسکلت کماندار و تغییر جداگانهٔ قطعات لباس/مو در این نسخه پیاده نشده‌اند.
+- ذخیرهٔ شخصیت‌ها در حافظهٔ محلی برنامه انجام می‌شود. خروجی ویدئویی به گالری، AR دوربین و واردکردن مدل دلخواه در نسخهٔ اولیه پیاده‌سازی نشده‌اند.
+
+## ساختار
+
+- app/src/main/java/com/abolfazl/avatarstudio — مدل‌های حالت و ورودی برنامه
+- app/src/main/java/com/abolfazl/avatarstudio/ui — رابط و رندر سه‌بعدی
+- scripts/download-models.sh — دریافت مدل‌های GLB
+- .github/workflows/android.yml — ساخت خودکار APK
