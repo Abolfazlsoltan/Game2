@@ -14,8 +14,8 @@ android {
         applicationId = "com.abolfazl.avatarstudio"
         minSdk = 24
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.2.0"
     }
 
     signingConfigs {
@@ -34,6 +34,10 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    androidResources {
+        noCompress += listOf("glb", "hdr")
     }
 
     compileOptions {
@@ -58,12 +62,8 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.06.01"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
-    implementation("io.github.sceneview:sceneview:4.34.0")
-
+    implementation("androidx.webkit:webkit:1.18.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
