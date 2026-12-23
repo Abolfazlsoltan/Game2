@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -16,6 +16,27 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Import open-source character engines and real models
+        run: bash scripts/vendor-open-source-avatar-studios.sh
+
+      - name: Commit imported source code and model assets
+        if: github.event_name != 'pull_request'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor app/src/main/assets
+          if ! git diff --cached --quiet; then
+            git commit -m "Vendor open-source realistic character engines and assets"
+            git push
+          fi
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -36,18 +57,16 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Download Stick War character models
-        run: bash scripts/download-models.sh
-
       - name: Build debug APK
         run: gradle assembleDebug
 
-      - name: Verify APK package metadata
+      - name: Verify APK package metadata and signatures
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
+          test -s "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
