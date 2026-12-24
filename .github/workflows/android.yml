@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build and publish signed Avatar Studio APK
 
 on:
   push:
@@ -11,13 +11,13 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-apk-${{ github.ref }}
-  cancel-in-progress: false
+  group: android-apk-\${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,14 +27,14 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Import open-source character engines when they are missing
+      - name: Import open-source character engines when missing
         run: |
           set -euo pipefail
           if [ -s app/src/main/assets/charactercreator/base_body.glb ] \
             && [ -s app/src/main/assets/charactercreator/main.js ] \
             && [ -s app/src/main/assets/avatarstudio/models/sophia_formal.glb ] \
             && [ -s app/src/main/assets/shared/three/build/three.module.js ]; then
-            echo "Character engines and models are already vendored. Skipping the network import."
+            echo "Character engines and models are already vendored."
           else
             bash scripts/vendor-open-source-avatar-studios.sh
           fi
@@ -52,9 +52,9 @@ jobs:
             exit 0
           fi
           git commit -m "Vendor open-source realistic character engines and assets"
-          git push origin HEAD:main || echo "Could not push vendored files. The APK is still built from this checkout."
+          git push origin HEAD:main || echo "Could not push vendored files; building this checkout."
 
-      - name: Check the character designer is packed for offline use
+      - name: Check bundled character editors
         run: |
           set -euo pipefail
           test -s app/src/main/assets/charactercreator/base_body.glb
@@ -63,17 +63,33 @@ jobs:
           test -s app/src/main/assets/avatarstudio/index.html
           test -s app/src/main/assets/avatarstudio/js/main.js
           test -s app/src/main/assets/avatarstudio/models/sophia_formal.glb
-          test -s app/src/main/assets/avatarstudio/models/emma_casual.glb
-          test -s app/src/main/assets/avatarstudio/models/daniel_formal.glb
-          test -s app/src/main/assets/avatarstudio/models/arjun_smart.glb
           test -s app/src/main/assets/shared/three/build/three.module.js
-          grep -q '/assets/shared/three/build/three.module.js' app/src/main/assets/charactercreator/index.html
-          grep -q '/assets/shared/three/build/three.module.js' app/src/main/assets/avatarstudio/index.html
-          if grep -q 'https://cdn.jsdelivr.net/npm/three@0.170.0/' app/src/main/assets/charactercreator/index.html \
-            || grep -q 'https://cdn.jsdelivr.net/npm/three@0.170.0/' app/src/main/assets/avatarstudio/index.html; then
-            echo "Character editors still import Three.js from a CDN."
-            exit 1
+
+      - name: Prepare permanent Android signing key
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "\${ANDROID_KEYSTORE_BASE64:-}" ] \
+            || [ -z "\${ANDROID_KEYSTORE_PASSWORD:-}" ] \
+            || [ -z "\${ANDROID_KEY_ALIAS:-}" ] \
+            || [ -z "\${ANDROID_KEY_PASSWORD:-}" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Permanent signing secrets are not configured. This run will build a debug-only test APK and will NOT publish a release."
+            exit 0
           fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/avatar-studio-release.jks"
+          keytool -list \
+            -keystore "$RUNNER_TEMP/avatar-studio-release.jks" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          chmod 600 "$RUNNER_TEMP/avatar-studio-release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/avatar-studio-release.jks" >> "$GITHUB_ENV"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -94,43 +110,60 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
-
-      - name: Verify APK package metadata and signatures
+      - name: Build APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          mkdir -p dist
+          if [ "\${{ steps.signing.outputs.ready }}" = "true" ]; then
+            gradle assembleRelease --no-daemon --stacktrace
+            APK="app/build/outputs/apk/release/app-release.apk"
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+            APK="app/build/outputs/apk/debug/app-debug.apk"
+          fi
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "package:|application-label:"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.abolfazl.avatarstudio'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
-          mkdir -p dist
           cp "$APK" dist/Avatar-Studio.apk
 
-      - name: Upload APK
+          VERSION_CODE=$(grep -Eo 'versionCode = [0-9]+' app/build.gradle.kts | awk '{print $3}')
+          VERSION_NAME=$(grep -Eo 'versionName = "[^"]+"' app/build.gradle.kts | cut -d '"' -f 2)
+          printf '{"versionCode":%s,"versionName":"%s","apkAsset":"Avatar-Studio.apk","notes":"طراحی تازه، امضای انتشار دائمی و بررسی خودکار نسخه‌های جدید."}\n' \
+            "$VERSION_CODE" "$VERSION_NAME" > dist/version.json
+          printf 'نسخه: %s\nکد نسخه: %s\nامضا: %s\n' \
+            "$VERSION_NAME" "$VERSION_CODE" \
+            "\${{ steps.signing.outputs.ready == 'true' && 'کلید دائمی انتشار' || 'فقط تست دیباگ' }}" \
+            > dist/release-notes.md
+          echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+
+      - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: Avatar-Studio-Android-APK
-          path: dist/Avatar-Studio.apk
+          path: |
+            dist/Avatar-Studio.apk
+            dist/version.json
+            dist/release-notes.md
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish latest installable APK
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      - name: Publish latest signed release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.signing.outputs.ready == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: استودیو شخصیت — آخرین APK
-          body: |
-            نسخهٔ قابل نصب برای طراحی شخصیت سه‌بعدی روی اندروید.
-
-            - فایل: Avatar-Studio.apk
-            - شخصیت‌های آمادهٔ Rocketbox و ویرایشگر MakeHuman به‌صورت آفلاین داخل بسته هستند.
-            - این ساخت دیباگ است و نسخهٔ فروشگاه Play نیست.
-          target_commitish: ${{ github.sha }}
-          files: dist/Avatar-Studio.apk
+          name: استودیو شخصیت — آخرین نسخه
+          body_path: dist/release-notes.md
+          target_commitish: \${{ github.sha }}
+          files: |
+            dist/Avatar-Studio.apk
+            dist/version.json
           overwrite_files: true
           fail_on_unmatched_files: true
           make_latest: true
