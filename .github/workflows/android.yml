@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: android-apk-\${{ github.ref }}
+  group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -68,16 +68,16 @@ jobs:
       - name: Prepare permanent Android signing key
         id: signing
         env:
-          ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "\${ANDROID_KEYSTORE_BASE64:-}" ] \
-            || [ -z "\${ANDROID_KEYSTORE_PASSWORD:-}" ] \
-            || [ -z "\${ANDROID_KEY_ALIAS:-}" ] \
-            || [ -z "\${ANDROID_KEY_PASSWORD:-}" ]; then
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] \
+            || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] \
+            || [ -z "${ANDROID_KEY_ALIAS:-}" ] \
+            || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "Permanent signing secrets are not configured. This run will build a debug-only test APK and will NOT publish a release."
             exit 0
@@ -112,13 +112,13 @@ jobs:
 
       - name: Build APK
         env:
-          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p dist
-          if [ "\${{ steps.signing.outputs.ready }}" = "true" ]; then
+          if [ "${{ steps.signing.outputs.ready }}" = "true" ]; then
             gradle assembleRelease --no-daemon --stacktrace
             APK="app/build/outputs/apk/release/app-release.apk"
           else
@@ -137,7 +137,7 @@ jobs:
             "$VERSION_CODE" "$VERSION_NAME" > dist/version.json
           printf 'نسخه: %s\nکد نسخه: %s\nامضا: %s\n' \
             "$VERSION_NAME" "$VERSION_CODE" \
-            "\${{ steps.signing.outputs.ready == 'true' && 'کلید دائمی انتشار' || 'فقط تست دیباگ' }}" \
+            "${{ steps.signing.outputs.ready == 'true' && 'کلید دائمی انتشار' || 'فقط تست دیباگ' }}" \
             > dist/release-notes.md
           echo "VERSION_NAME=$VERSION_NAME" >> "$GITHUB_ENV"
           echo "VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
@@ -160,7 +160,7 @@ jobs:
           tag_name: android-latest
           name: استودیو شخصیت — آخرین نسخه
           body_path: dist/release-notes.md
-          target_commitish: \${{ github.sha }}
+          target_commitish: ${{ github.sha }}
           files: |
             dist/Avatar-Studio.apk
             dist/version.json
