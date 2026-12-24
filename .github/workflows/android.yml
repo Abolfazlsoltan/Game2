@@ -68,27 +68,46 @@ jobs:
       - name: Prepare permanent Android signing key
         id: signing
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_SIGNING_CONFIG: ${{ secrets.ANDROID_SIGNING_CONFIG }}
         run: |
           set -euo pipefail
-          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] \
-            || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] \
-            || [ -z "${ANDROID_KEY_ALIAS:-}" ] \
-            || [ -z "${ANDROID_KEY_PASSWORD:-}" ]; then
+          if [ -z "${ANDROID_SIGNING_CONFIG:-}" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "Permanent signing secrets are not configured. This run will build a debug-only test APK and will NOT publish a release."
+            echo "ANDROID_SIGNING_CONFIG is not configured. This run will build a debug-only test APK and will NOT publish a release."
             exit 0
           fi
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/avatar-studio-release.jks"
+
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          from pathlib import Path
+
+          config = json.loads(os.environ["ANDROID_SIGNING_CONFIG"])
+          encoded = config["keystore_base64"].strip()
+          if not encoded or not config["password"]:
+              raise SystemExit("Signing configuration is incomplete.")
+          keystore_bytes = base64.b64decode(encoded, validate=True)
+          keystore_path = Path(os.environ["RUNNER_TEMP"]) / "avatar-studio-release.jks"
+          keystore_path.write_bytes(keystore_bytes)
+          keystore_path.chmod(0o600)
+          PY
+
+          export ANDROID_KEYSTORE_PASSWORD="$(python3 -c 'import json,os; print(json.loads(os.environ["ANDROID_SIGNING_CONFIG"])["password"])')"
+          export ANDROID_KEY_ALIAS="avatarstudio"
+          export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/avatar-studio-release.jks"
+          {
+            printf 'ANDROID_KEYSTORE_PASSWORD=%s\n' "$ANDROID_KEYSTORE_PASSWORD"
+            printf 'ANDROID_KEY_ALIAS=%s\n' "$ANDROID_KEY_ALIAS"
+            printf 'ANDROID_KEY_PASSWORD=%s\n' "$ANDROID_KEY_PASSWORD"
+            printf 'ANDROID_KEYSTORE_PATH=%s\n' "$ANDROID_KEYSTORE_PATH"
+          } >> "$GITHUB_ENV"
+
           keytool -list \
-            -keystore "$RUNNER_TEMP/avatar-studio-release.jks" \
+            -keystore "$ANDROID_KEYSTORE_PATH" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS" >/dev/null
-          chmod 600 "$RUNNER_TEMP/avatar-studio-release.jks"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/avatar-studio-release.jks" >> "$GITHUB_ENV"
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java
@@ -111,10 +130,6 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Build APK
-        env:
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           mkdir -p dist
