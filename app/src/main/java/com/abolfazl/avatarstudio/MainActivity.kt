@@ -438,7 +438,7 @@ private val BLOB_DOWNLOAD_HOOK = """
       return;
     }
 
-    const name = (requestedName || "avatar.glb").split(/[\\\\/]/).pop();
+    const name = (requestedName || "avatar.glb").split("/").pop();
     window.AvatarDownload.beginDownload(
       name,
       blob.type || "application/octet-stream",
