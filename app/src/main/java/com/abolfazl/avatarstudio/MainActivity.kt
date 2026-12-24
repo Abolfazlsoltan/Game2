@@ -1,9 +1,11 @@
 package com.abolfazl.avatarstudio
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -35,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.webkit.WebViewAssetLoader
+import java.io.InputStream
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,7 +50,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AvatarStudioHost() {
     val context = LocalContext.current
-    var selectedEngine by rememberSaveable { mutableIntStateOf(0) }
+    var selectedEngine by rememberSaveable { mutableIntStateOf(1) }
     val webViewState = remember { mutableStateOf<WebView?>(null) }
 
     val urls = listOf(
@@ -86,29 +89,31 @@ private fun AvatarStudioHost() {
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FilterChip(
-                    selected = selectedEngine == 0,
-                    onClick = { selectedEngine = 0 },
-                    label = { Text("شخصیت‌های آماده") }
-                )
-                FilterChip(
                     selected = selectedEngine == 1,
                     onClick = { selectedEngine = 1 },
                     label = { Text("ساخت و ویرایش شخصیت") }
+                )
+                FilterChip(
+                    selected = selectedEngine == 0,
+                    onClick = { selectedEngine = 0 },
+                    label = { Text("شخصیت‌های آماده") }
                 )
             }
 
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { viewContext ->
+                    if ((viewContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                        WebView.setWebContentsDebuggingEnabled(true)
+                    }
                     val assetLoader = WebViewAssetLoader.Builder()
-                        .addPathHandler(
-                            "/assets/",
-                            WebViewAssetLoader.AssetsPathHandler(viewContext)
-                        )
+                        .addPathHandler("/assets/", BundledAssetHandler(viewContext.assets))
                         .build()
 
                     WebView(viewContext).apply {
                         webViewState.value = this
+                        isFocusable = true
+                        isFocusableInTouchMode = true
                         setBackgroundColor(android.graphics.Color.rgb(17, 21, 31))
                         setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
@@ -120,7 +125,9 @@ private fun AvatarStudioHost() {
                             setSupportMultipleWindows(false)
                             allowFileAccess = false
                             allowContentAccess = true
-                            cacheMode = WebSettings.LOAD_DEFAULT
+                            useWideViewPort = true
+                            loadWithOverviewMode = true
+                            cacheMode = WebSettings.LOAD_NO_CACHE
                             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             mediaPlaybackRequiresUserGesture = true
                         }
@@ -130,7 +137,7 @@ private fun AvatarStudioHost() {
                             override fun shouldInterceptRequest(
                                 view: WebView,
                                 request: WebResourceRequest
-                            ) = assetLoader.shouldInterceptRequest(request.url)
+                            ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
                         }
 
                         loadUrl(targetUrl)
@@ -146,6 +153,57 @@ private fun AvatarStudioHost() {
                 }
             )
         }
+    }
+}
+
+/**
+ * Android's default asset handler leaves .js and .glb without a MIME type the
+ * WebView will execute or hand to Three.js, so the character never appears.
+ */
+private class BundledAssetHandler(
+    private val assets: android.content.res.AssetManager
+) : WebViewAssetLoader.PathHandler {
+    override fun handle(path: String): WebResourceResponse? {
+        val clean = path.substringBefore('?').substringBefore('#')
+        if (clean.isEmpty() || clean.contains("..") || clean.startsWith("/")) return null
+        val stream = openAsset(clean) ?: return null
+        val mime = mimeFor(clean)
+        val headers = mapOf(
+            "Access-Control-Allow-Origin" to "*",
+            "Cache-Control" to "no-store"
+        )
+        val encoding = if (mime.startsWith("text/") || mime.endsWith("/javascript") || mime.endsWith("+json") || mime == "application/json") {
+            "utf-8"
+        } else {
+            null
+        }
+        return WebResourceResponse(mime, encoding, 200, "OK", headers, stream)
+    }
+
+    private fun openAsset(path: String): InputStream? = try {
+        assets.open(path)
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun mimeFor(path: String): String = when (path.substringAfterLast('.', "").lowercase()) {
+        "html", "htm" -> "text/html"
+        "js", "mjs" -> "text/javascript"
+        "css" -> "text/css"
+        "json" -> "application/json"
+        "svg" -> "image/svg+xml"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "glb" -> "model/gltf-binary"
+        "gltf" -> "model/gltf+json"
+        "hdr" -> "application/octet-stream"
+        "bin" -> "application/octet-stream"
+        "wasm" -> "application/wasm"
+        "woff" -> "font/woff"
+        "woff2" -> "font/woff2"
+        else -> "application/octet-stream"
     }
 }
 

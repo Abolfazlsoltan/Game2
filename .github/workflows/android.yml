@@ -10,32 +10,69 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: "22"
 
-      - name: Import open-source character engines and real models
-        run: bash scripts/vendor-open-source-avatar-studios.sh
-
-      - name: Commit imported source code and model assets
-        if: github.event_name != 'pull_request'
+      - name: Import open-source character engines when they are missing
         run: |
+          set -euo pipefail
+          if [ -s app/src/main/assets/charactercreator/base_body.glb ] \
+            && [ -s app/src/main/assets/charactercreator/main.js ] \
+            && [ -s app/src/main/assets/avatarstudio/models/sophia_formal.glb ] \
+            && [ -s app/src/main/assets/shared/three/build/three.module.js ]; then
+            echo "Character engines and models are already vendored. Skipping the network import."
+          else
+            bash scripts/vendor-open-source-avatar-studios.sh
+          fi
+
+      - name: Commit newly imported source and models
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add LICENSE LICENSES vendor app/src/main/assets
-          if ! git diff --cached --quiet; then
-            git commit -m "Vendor open-source realistic character engines and assets"
-            git push
+          if git diff --cached --quiet; then
+            echo "No new vendored files to commit."
+            exit 0
+          fi
+          git commit -m "Vendor open-source realistic character engines and assets"
+          git push origin HEAD:main || echo "Could not push vendored files. The APK is still built from this checkout."
+
+      - name: Check the character designer is packed for offline use
+        run: |
+          set -euo pipefail
+          test -s app/src/main/assets/charactercreator/base_body.glb
+          test -s app/src/main/assets/charactercreator/main.js
+          test -s app/src/main/assets/charactercreator/index.html
+          test -s app/src/main/assets/avatarstudio/index.html
+          test -s app/src/main/assets/avatarstudio/js/main.js
+          test -s app/src/main/assets/avatarstudio/models/sophia_formal.glb
+          test -s app/src/main/assets/avatarstudio/models/emma_casual.glb
+          test -s app/src/main/assets/avatarstudio/models/daniel_formal.glb
+          test -s app/src/main/assets/avatarstudio/models/arjun_smart.glb
+          test -s app/src/main/assets/shared/three/build/three.module.js
+          grep -q '/assets/shared/three/build/three.module.js' app/src/main/assets/charactercreator/index.html
+          grep -q '/assets/shared/three/build/three.module.js' app/src/main/assets/avatarstudio/index.html
+          if grep -q 'https://cdn.jsdelivr.net/npm/three@0.170.0/' app/src/main/assets/charactercreator/index.html \
+            || grep -q 'https://cdn.jsdelivr.net/npm/three@0.170.0/' app/src/main/assets/avatarstudio/index.html; then
+            echo "Character editors still import Three.js from a CDN."
+            exit 1
           fi
 
       - name: Set up Java
@@ -58,20 +95,42 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Build debug APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK package metadata and signatures
         run: |
+          set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -E "package:|application-label:"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.abolfazl.avatarstudio'"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
-          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/Avatar-Studio.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Avatar-Studio-Android-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: dist/Avatar-Studio.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Publish latest installable APK
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: استودیو شخصیت — آخرین APK
+          body: |
+            نسخهٔ قابل نصب برای طراحی شخصیت سه‌بعدی روی اندروید.
+
+            - فایل: Avatar-Studio.apk
+            - شخصیت‌های آمادهٔ Rocketbox و ویرایشگر MakeHuman به‌صورت آفلاین داخل بسته هستند.
+            - این ساخت دیباگ است و نسخهٔ فروشگاه Play نیست.
+          target_commitish: ${{ github.sha }}
+          files: dist/Avatar-Studio.apk
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          make_latest: true
