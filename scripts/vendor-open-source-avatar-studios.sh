@@ -17,10 +17,7 @@ git -C "$TMP/avatar-studio" sparse-checkout init --no-cone
 cat > "$TMP/avatar-studio/.git/info/sparse-checkout" <<'PATTERNS'
 /*
 !/models/*
-/models/sophia_formal.glb
-/models/emma_casual.glb
-/models/daniel_formal.glb
-/models/arjun_smart.glb
+/models/*.glb
 /models/thumbs/
 PATTERNS
 git -C "$TMP/avatar-studio" checkout "$AVATAR_SHA"
@@ -41,27 +38,28 @@ cp "$TMP/charactercreator/README.md" "$TMP/charactercreator/LICENSE" "$TMP/chara
 ASSETS="$ROOT/app/src/main/assets"
 mkdir -p "$ASSETS/avatarstudio" "$ASSETS/charactercreator" "$ASSETS/shared/three"
 
-cp "$TMP/avatar-studio/index.html" "$ASSETS/avatarstudio/index.html"
-cp -a "$TMP/avatar-studio/css" "$TMP/avatar-studio/js" "$TMP/avatar-studio/assets" "$TMP/avatar-studio/models" "$ASSETS/avatarstudio/"
+mkdir -p "$ASSETS/avatarstudio/js" "$ASSETS/avatarstudio/css" "$ASSETS/avatarstudio/models"
+# Keep the purpose-built Persian mobile UI (index.html, css/style.css and js/main.js).
+# Take the model catalog, scene engine, exporters, lighting, all 20 humans and thumbnails from upstream.
+cp "$TMP/avatar-studio/js/catalog.js" "$TMP/avatar-studio/js/scene.js" "$TMP/avatar-studio/js/export.js" "$ASSETS/avatarstudio/js/"
+cp -a "$TMP/avatar-studio/models/." "$ASSETS/avatarstudio/models/"
+cp -a "$TMP/avatar-studio/assets/." "$ASSETS/avatarstudio/assets/"
 cp -a "$TMP/charactercreator/web/." "$ASSETS/charactercreator/"
 cp -a "$TMP/charactercreator/output/." "$ASSETS/charactercreator/"
 
-# Four real, rigged Rocketbox people are included to keep the mobile install practical.
+# Keep the complete upstream character catalog (20 real, rigged human models).
 python3 - "$ASSETS/avatarstudio/js/catalog.js" <<'PY'
 from pathlib import Path
-import re, sys
+import sys
 p = Path(sys.argv[1])
 s = p.read_text()
-people = """export const PEOPLE = [
-  { id: 'sophia', name: 'Sophia', about: 'Realistic rigged Rocketbox character', outfits: ['formal'] },
-  { id: 'emma', name: 'Emma', about: 'Realistic rigged Rocketbox character', outfits: ['casual'] },
-  { id: 'daniel', name: 'Daniel', about: 'Realistic rigged Rocketbox character', outfits: ['formal'] },
-  { id: 'arjun', name: 'Arjun', about: 'Realistic rigged Rocketbox character', outfits: ['smart'] },
-];"""
-s2, n = re.subn(r"export const PEOPLE = \[.*?\];", people, s, count=1, flags=re.S)
-if n != 1:
-    raise SystemExit("Could not safely patch the upstream PEOPLE catalog")
-p.write_text(s2)
+required = ['sophia','mia','priya','emma','aisha','olivia','mei','hannah',
+            'daniel','marcus','arjun','ryan','james','kenji','leo','ethan',
+            'noah','luca','carlos','andre']
+missing = [name for name in required if f"id: '{name}'" not in s]
+if missing:
+    raise SystemExit("Upstream human catalog is incomplete: " + ", ".join(missing))
+print("Verified all 20 upstream human presets.")
 PY
 
 # Use local Three.js matching both upstream projects' import maps.
@@ -100,4 +98,4 @@ cat > "$ROOT/LICENSES/README.md" <<'EOF'
 - The Android wrapper and combined distributable include GPL-3.0-or-later components. Keep all upstream notices and the complete source when redistributing.
 EOF
 
-echo "Imported source engines, four real Rocketbox GLB models, MakeHuman base/hair/clothing assets, and local Three.js."
+echo "Imported the full 20-person Rocketbox human catalog, MakeHuman source assets, and local Three.js."
