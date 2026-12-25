@@ -72,9 +72,13 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${ANDROID_SIGNING_CONFIG:-}" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "ANDROID_SIGNING_CONFIG is not configured. This run will build a debug-only test APK and will NOT publish a release."
-            exit 0
+            if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+              echo "ready=false" >> "$GITHUB_OUTPUT"
+              echo "Signing secret is absent on this pull request; only a non-publishable debug validation build is allowed."
+              exit 0
+            fi
+            echo "::error::ANDROID_SIGNING_CONFIG is required for every main-branch APK release build."
+            exit 1
           fi
 
           python3 - <<'PY'
@@ -108,6 +112,14 @@ jobs:
             -keystore "$ANDROID_KEYSTORE_PATH" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS" >/dev/null
+
+          EXPECTED_CERT_SHA256="C6:BA:7F:A5:52:61:49:A7:B1:28:D6:6E:F6:0C:41:57:40:DB:D6:2C:78:93:3B:E3:25:C0:D9:E5:6F:02:52:5B"
+          ACTUAL_CERT_SHA256="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}')"
+          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::The configured keystore is not the permanent Avatar Studio signing key."
+            exit 1
+          fi
+          echo "The permanent Avatar Studio signing certificate has been verified."
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up Java
@@ -136,13 +148,26 @@ jobs:
           if [ "${{ steps.signing.outputs.ready }}" = "true" ]; then
             gradle assembleRelease --no-daemon --stacktrace
             APK="app/build/outputs/apk/release/app-release.apk"
-          else
+          elif [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             gradle assembleDebug --no-daemon --stacktrace
             APK="app/build/outputs/apk/debug/app-debug.apk"
+          else
+            echo "::error::Refusing to publish an unsigned or debug-only APK."
+            exit 1
           fi
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.abolfazl.avatarstudio'"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
+          SIGNATURE_REPORT="$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK")"
+          printf '%s\\n' "$SIGNATURE_REPORT"
+          if [ "${{ steps.signing.outputs.ready }}" = "true" ]; then
+            ACTUAL_APK_CERT_SHA256="$(printf '%s\\n' "$SIGNATURE_REPORT" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print tolower($2); exit}' | tr -d ':')"
+            EXPECTED_APK_CERT_SHA256="c6ba7fa5526149a7b128d66ef60c415740dbd62c78933be325c0d9e56f02525b"
+            if [ "$ACTUAL_APK_CERT_SHA256" != "$EXPECTED_APK_CERT_SHA256" ]; then
+              echo "::error::The APK was not signed with the permanent Avatar Studio certificate."
+              exit 1
+            fi
+            echo "APK signature matches the permanent Avatar Studio certificate."
+          fi
           "$ANDROID_HOME/build-tools/36.0.0/zipalign" -c -v 4 "$APK"
           cp "$APK" dist/Avatar-Studio.apk
 
