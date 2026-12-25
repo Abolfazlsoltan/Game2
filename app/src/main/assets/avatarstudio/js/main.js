@@ -8,6 +8,31 @@ const STORAGE_KEY = 'avatar-studio:v2';
 const $ = (sel) => document.querySelector(sel);
 
 const stage = new Stage($('#scene'));
+
+const PERSON_NAMES = {
+  sophia:'سوفیا', mia:'میا', priya:'پریا', emma:'اما', aisha:'عایشه', olivia:'اولیویا',
+  mei:'می', hannah:'هانا', daniel:'دنیل', marcus:'مارکوس', arjun:'آرجون', ryan:'رایان',
+  james:'جیمز', kenji:'کنجی', leo:'لئو', ethan:'ایتن', noah:'نوآ', luca:'لوکا',
+  carlos:'کارلوس', andre:'آندره'
+};
+const TOP_NAMES = { formal:'لباس رسمی', shirt:'پیراهن', tee:'تی‌شرت', original:'لباس اصلی' };
+const TROUSER_NAMES = { black:'مشکی', blue:'آبی' };
+const TINT_NAMES = {
+  Original:'رنگ اصلی', Navy:'سرمه‌ای', Charcoal:'ذغالی', Brown:'قهوه‌ای',
+  Stone:'کرم‌سنگی', Burgundy:'زرشکی', Forest:'سبز تیره', Blue:'آبی', Cream:'شیری'
+};
+const EXPRESSION_NAMES = {
+  Neutral:'عادی', Smile:'لبخند', 'Big laugh':'خنده', Excited:'هیجان‌زده',
+  Confident:'بااعتمادبه‌نفس', Serious:'جدی', Surprised:'متعجب', Angry:'عصبانی',
+  Sad:'غمگین', Wink:'چشمک'
+};
+const MOVE_NAMES = {
+  Idle:'ایستادن', Walk:'راه‌رفتن', Wave:'دست تکان‌دادن', Talk:'صحبت',
+  Confident:'بااعتمادبه‌نفس', Argue:'بحث', Cheer:'تشویق', Laugh:'خندیدن',
+  Drink:'نوشیدن', Clap:'دست‌زدن', Think:'فکرکردن', Shrug:'بی‌تفاوتی', Phone:'تلفن'
+};
+const EXPORT_NAMES = { glb:'مدل سه‌بعدی (GLB)', png:'تصویر (PNG)' };
+const EXPORT_ABOUT = { glb:'همراه با اسکلت و انیمیشن‌ها', png:'تصویر از نمای فعلی شخصیت' };
 let config = loadInitial();
 
 function loadInitial() {
@@ -37,7 +62,7 @@ async function showCharacter() {
   const token = ++loadToken;
   const overlay = $('#loading');
   overlay.hidden = false;
-  $('#loading-text').textContent = `Loading ${PEOPLE.find((p) => p.id === config.person).name}…`;
+  $('#loading-text').textContent = `در حال بارگذاری ${PERSON_NAMES[config.person] ?? config.person}…`;
   try {
     await stage.load(modelUrl(config.person, config.outfit), (f) => {
       if (token === loadToken) $('#loading-bar').style.width = `${Math.round(f * 100)}%`;
@@ -101,31 +126,34 @@ function render() {
 
   const person = PEOPLE.find((p) => p.id === config.person);
   const modular = stage.hasModularOutfit();
-  const colourTitle = { formal: 'Suit colour', original: 'Outfit colour', shirt: 'Shirt colour', tee: 'T-shirt colour' }[config.top];
-  // office formal first; the person's own outfit is offered too when it isn't already a suit
+  const colourTitle = { formal: 'رنگ لباس رسمی', original: 'رنگ لباس', shirt: 'رنگ پیراهن', tee: 'رنگ تی‌شرت' }[config.top];
   const ownIsFormal = person.outfits.includes('formal');
+
   const tops = row('chips', Object.entries(TOPS)
-    .filter(([id]) => (id === 'formal') || (id === 'original' ? !ownIsFormal : modular))
-    .map(([id, label]) => chip(id === 'original' ? `${label} (${OUTFITS[config.outfit]})` : label, config.top === id, () => update({ top: id }))));
-  const trousers = row('chips', Object.entries(TROUSERS).map(([id, [label]]) => chip(label, config.trousers === id, () => update({ trousers: id }))));
+    .filter(([id]) => id === 'formal' || (id === 'original' ? !ownIsFormal : modular))
+    .map(([id]) => chip(TOP_NAMES[id], config.top === id, () => update({ top: id }))));
+
+  const trousers = row('chips', Object.entries(TROUSERS)
+    .map(([id]) => chip(TROUSER_NAMES[id], config.trousers === id, () => update({ trousers: id }))));
 
   const tints = row('swatches', TINTS.map(([hex, label]) => {
     const b = document.createElement('button');
     b.className = 'swatch' + (config.tint === hex ? ' active' : '') + (hex ? '' : ' original');
     if (hex) b.style.background = hex;
-    b.title = label;
-    b.setAttribute('aria-label', `${colourTitle}: ${label}`);
+    b.title = TINT_NAMES[label] ?? label;
+    b.setAttribute('aria-label', TINT_NAMES[label] ?? label);
     b.onclick = () => update({ tint: hex });
     return b;
   }));
 
-  const faces = row('chips', Object.keys(EXPRESSIONS).map((e) => chip(e, config.expression === e, () => update({ expression: e }))));
+  const faces = row('chips', Object.keys(EXPRESSIONS)
+    .map((e) => chip(EXPRESSION_NAMES[e] ?? e, config.expression === e, () => update({ expression: e }))));
 
   $('#options').replaceChildren(
-    section('Outfit', tops),
-    ...(config.top !== 'original' ? [section('Trousers', trousers)] : []),
+    section('لباس', tops),
+    ...(config.top !== 'original' ? [section('رنگ شلوار', trousers)] : []),
     section(colourTitle, tints),
-    section('Expression', faces),
+    section('حالت چهره', faces),
   );
 }
 
@@ -134,12 +162,12 @@ function renderPresets() {
     const b = document.createElement('button');
     b.className = 'preset';
     b.dataset.id = p.id;
-    b.title = `${p.name}, ${p.about}`;
+    b.title = PERSON_NAMES[p.id] ?? p.name;
     const img = document.createElement('img');
     img.src = thumbUrl(p.id);
-    img.alt = '';
+    img.alt = PERSON_NAMES[p.id] ?? p.name;
     const name = document.createElement('span');
-    name.textContent = p.name;
+    name.textContent = PERSON_NAMES[p.id] ?? p.name;
     b.append(img, name);
     b.onclick = () => update({ person: p.id, outfit: p.outfits.includes(config.outfit) ? config.outfit : p.outfits[0] });
     return b;
@@ -149,7 +177,7 @@ function renderPresets() {
 function renderMoves() {
   $('#poses').replaceChildren(...stage.moves.map((m) => {
     const b = document.createElement('button');
-    b.textContent = m;
+    b.textContent = MOVE_NAMES[m] ?? m;
     b.dataset.pose = m;
     b.classList.toggle('active', m === stage.move);
     b.onclick = () => {
@@ -170,49 +198,28 @@ function toast(msg) {
   toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
-$('#random').onclick = () => {
-  const p = PEOPLE[Math.floor(Math.random() * PEOPLE.length)];
-  const pick = (list) => list[Math.floor(Math.random() * list.length)];
-  update({
-    person: p.id, outfit: pick(p.outfits), tint: pick(TINTS)[0], top: pick(Object.keys(TOPS)), trousers: pick(Object.keys(TROUSERS)),
-    expression: pick(Object.keys(EXPRESSIONS)), move: pick(stage.moves.length ? stage.moves : ['Idle']),
-  });
-};
-$('#share').onclick = async () => {
-  const url = `${location.origin}${location.pathname}#a=${btoa(JSON.stringify(config))}`;
-  window.history.replaceState(null, '', url);
-  try {
-    await navigator.clipboard.writeText(url);
-    toast('Link copied: anyone who opens it sees this character');
-  } catch {
-    toast('Link is in the address bar: copy it from there');
-  }
-};
-
 const menu = $('#export-menu');
 const exportBtn = $('#export');
 function toggleMenu(open = menu.hidden) {
   menu.hidden = !open;
   exportBtn.setAttribute('aria-expanded', open);
 }
-for (const [id, label, about] of FORMATS) {
+for (const [id] of FORMATS.filter(([id]) => id === 'glb' || id === 'png')) {
   const item = document.createElement('button');
   item.setAttribute('role', 'menuitem');
   item.className = 'menu-item';
   const strong = document.createElement('strong');
-  strong.textContent = label;
-  const span = document.createElement('span');
-  span.textContent = about;
-  item.append(strong, span);
+  strong.textContent = EXPORT_NAMES[id] ?? id;
+  item.append(strong);
   item.onclick = async () => {
     toggleMenu(false);
-    toast(`Preparing ${label}…`);
+    toast('در حال آماده‌سازی خروجی…');
     try {
       await exportAvatar(stage, id, `${config.person}-${config.outfit}`);
-      toast(`${label} downloaded`);
+      toast('فایل آماده شد');
     } catch (e) {
       console.error(e);
-      toast(`Couldn't export ${label}: ${e.message}`);
+      toast('ساخت خروجی ناموفق بود');
     }
   };
   menu.insertBefore(item, menu.querySelector('.menu-note'));
