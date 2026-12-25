@@ -6,10 +6,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { EXPRESSIONS, ARKIT_EXPRESSIONS } from './catalog.js';
 
 const MH_BLINK = ['eye-left-closure', 'eye-right-closure'];
@@ -273,15 +269,6 @@ export class Stage {
     this.controls.autoRotateSpeed = 1.4;
     this.resetCamera();
 
-    // post-processing: multisampled render, ambient occlusion in folds and contacts, then tone mapping
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(this.renderer, target);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.ao = new GTAOPass(this.scene, this.camera, 1, 1);
-    this.ao.updateGtaoMaterial({ radius: 0.12, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 12 });
-    this.ao.blendIntensity = 0.85;
-    this.composer.addPass(this.ao);
-    this.composer.addPass(new OutputPass());
 
     this.loader = new GLTFLoader();
     this.cache = new Map();
@@ -325,8 +312,6 @@ export class Stage {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
-    this.composer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -434,7 +419,7 @@ export class Stage {
   }
 
   snapshot() {
-    this.composer.render();
+    this.renderer.render(this.scene, this.camera);
     return this.canvas.toDataURL('image/png');
   }
 
