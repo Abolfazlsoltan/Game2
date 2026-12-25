@@ -7,7 +7,22 @@ import { FORMATS, exportAvatar } from './export.js';
 const STORAGE_KEY = 'avatar-studio:v2';
 const $ = (sel) => document.querySelector(sel);
 
-const stage = new Stage($('#scene'));
+let stage;
+let stageError = null;
+try {
+  stage = new Stage($('#scene'));
+} catch (error) {
+  stageError = error;
+  console.error('3D stage initialization failed:', error);
+  stage = {
+    moves: [], move: 'Idle', expression: 'Neutral',
+    controls: { autoRotate: false },
+    hasModularOutfit: () => false,
+    setOutfit: () => {}, playMove: () => {}, resetCamera: () => {},
+    closeUp: () => {},
+    load: async () => { throw new Error('این دستگاه نتوانست موتور سه‌بعدی را راه‌اندازی کند.'); }
+  };
+}
 
 const PERSON_NAMES = {
   sophia:'سوفیا', mia:'میا', priya:'پریا', emma:'اما', aisha:'عایشه', olivia:'اولیویا',
@@ -240,4 +255,10 @@ $('#closeup').onclick = () => stage.closeUp();
 
 renderPresets();
 render();
-showCharacter();
+if (stageError) {
+  const t = $('#toast');
+  t.textContent = 'موتور سه‌بعدی روی این دستگاه راه‌اندازی نشد؛ صفحهٔ انتخاب شخصیت در دسترس است.';
+  t.classList.add('show');
+} else {
+  showCharacter();
+}
