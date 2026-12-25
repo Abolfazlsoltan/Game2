@@ -30,11 +30,21 @@ jobs:
       - name: Import open-source character engines when missing
         run: |
           set -euo pipefail
-          if [ -s app/src/main/assets/charactercreator/base_body.glb ] \
-            && [ -s app/src/main/assets/charactercreator/main.js ] \
-            && [ -s app/src/main/assets/avatarstudio/models/sophia_formal.glb ] \
+          all_humans="true"
+          for model in \
+            sophia_formal mia_smart priya_casual emma_casual aisha_formal \
+            olivia_smart mei_casual hannah_casual daniel_formal marcus_formal \
+            arjun_smart ryan_smart james_formal kenji_formal leo_smart \
+            ethan_casual noah_smart luca_smart carlos_casual andre_casual; do
+            if [ ! -s "app/src/main/assets/avatarstudio/models/$model.glb" ]; then
+              all_humans="false"
+              break
+            fi
+          done
+          if [ "$all_humans" = "true" ] \
+            && [ -s app/src/main/assets/avatarstudio/js/main.js ] \
             && [ -s app/src/main/assets/shared/three/build/three.module.js ]; then
-            echo "Character engines and models are already vendored."
+            echo "All 20 rigged human models and the local editor are already vendored."
           else
             bash scripts/vendor-open-source-avatar-studios.sh
           fi
@@ -57,13 +67,17 @@ jobs:
       - name: Check bundled character editors
         run: |
           set -euo pipefail
-          test -s app/src/main/assets/charactercreator/base_body.glb
-          test -s app/src/main/assets/charactercreator/main.js
-          test -s app/src/main/assets/charactercreator/index.html
           test -s app/src/main/assets/avatarstudio/index.html
           test -s app/src/main/assets/avatarstudio/js/main.js
-          test -s app/src/main/assets/avatarstudio/models/sophia_formal.glb
           test -s app/src/main/assets/shared/three/build/three.module.js
+          for model in \
+            sophia_formal mia_smart priya_casual emma_casual aisha_formal \
+            olivia_smart mei_casual hannah_casual daniel_formal marcus_formal \
+            arjun_smart ryan_smart james_formal kenji_formal leo_smart \
+            ethan_casual noah_smart luca_smart carlos_casual andre_casual; do
+            test -s "app/src/main/assets/avatarstudio/models/$model.glb"
+          done
+          echo "All 20 human GLB models are present."
 
       - name: Prepare permanent Android signing key
         id: signing
