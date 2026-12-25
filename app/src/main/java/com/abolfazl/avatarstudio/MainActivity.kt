@@ -349,7 +349,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AvatarStudioHost(
     updateInfo: AppUpdateInfo?,
@@ -358,390 +357,21 @@ private fun AvatarStudioHost(
     onDownloadUpdate: (AppUpdateInfo) -> Unit,
     onDismissUpdate: () -> Unit
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    var selectedEngine by rememberSaveable { mutableIntStateOf(0) }
     val webViewState = remember { mutableStateOf<WebView?>(null) }
 
     LaunchedEffect(Unit) { onCheckForUpdates(false) }
 
-    BackHandler(
-        enabled = selectedTab != 0 ||
-            (selectedTab == 1 && webViewState.value?.canGoBack() == true)
-    ) {
-        val currentWebView = webViewState.value
-        if (selectedTab == 1 && currentWebView?.canGoBack() == true) {
-            currentWebView.goBack()
-        } else {
-            selectedTab = 0
-        }
+    BackHandler(enabled = webViewState.value?.canGoBack() == true) {
+        webViewState.value?.goBack()
     }
 
-    androidx.compose.runtime.CompositionLocalProvider(
-        LocalLayoutDirection provides LayoutDirection.Rtl
-    ) {
-        Scaffold(
-            containerColor = StudioBackground,
-            bottomBar = {
-                NavigationBar(containerColor = Color(0xFF10182B)) {
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = { selectedTab = 0 },
-                        icon = { androidx.compose.material3.Icon(Icons.Rounded.Home, null) },
-                        label = { Text("خانه") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        icon = { androidx.compose.material3.Icon(Icons.Rounded.ViewInAr, null) },
-                        label = { Text("ساخت") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = { selectedTab = 2 },
-                        icon = { androidx.compose.material3.Icon(Icons.Rounded.PlayArrow, null) },
-                        label = { Text("حرکت") }
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 3,
-                        onClick = { selectedTab = 3 },
-                        icon = { androidx.compose.material3.Icon(Icons.Rounded.FolderOpen, null) },
-                        label = { Text("فایل‌ها") }
-                    )
-                }
-            }
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .background(StudioBackground)
-            ) {
-                StudioTopBar(
-                    isChecking = isCheckingForUpdate,
-                    onCheckUpdates = { onCheckForUpdates(true) }
-                )
-                when (selectedTab) {
-                    0 -> HomeDashboard(
-                        onCreate = { selectedEngine = 0; selectedTab = 1 },
-                        onAdvanced = { selectedEngine = 1; selectedTab = 1 },
-                        onReadyModels = { selectedEngine = 2; selectedTab = 1 },
-                        onMotion = { selectedTab = 2 }
-                    )
-                    1 -> StudioPage(
-                        selectedEngine = selectedEngine,
-                        onEngineChange = { selectedEngine = it },
-                        webViewState = webViewState
-                    )
-                    2 -> MotionDashboard(
-                        onOpenStudio = { selectedEngine = 0; selectedTab = 1 }
-                    )
-                    else -> FilesDashboard()
-                }
-            }
-        }
-    }
-
-    if (updateInfo != null) {
-        AlertDialog(
-            onDismissRequest = onDismissUpdate,
-            containerColor = Color(0xFF18223B),
-            title = {
-                Text("نسخهٔ جدید آماده است", color = Color.White, fontWeight = FontWeight.Bold)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "نسخهٔ " + updateInfo.versionName + " برای نصب منتشر شده است.",
-                        color = Color(0xFFE7ECFA)
-                    )
-                    Text(updateInfo.notes, color = Color(0xFFB8C3DD))
-                    Text(
-                        "پس از دانلود، اندروید برای نصب نهایی از تو تأیید می‌گیرد.",
-                        color = Color(0xFF95A4C8),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { onDownloadUpdate(updateInfo) },
-                    colors = ButtonDefaults.buttonColors(containerColor = StudioAccent)
-                ) { Text("دانلود و نصب") }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismissUpdate) { Text("بعداً") }
-            }
-        )
-    }
-}
-
-@Composable
-private fun StudioTopBar(isChecking: Boolean, onCheckUpdates: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(StudioBackground)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Image(
-            painter = painterResource(R.drawable.ic_launcher),
-            contentDescription = "Avatar Studio",
-            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text("آواتار استودیو", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "نسخهٔ " + BuildConfig.VERSION_NAME + "  ·  سه‌بعدی و خلاقانه",
-                color = Color(0xFF9AA9C8),
-                fontSize = 11.sp
-            )
-        }
-        if (isChecking) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(22.dp),
-                color = StudioAccent,
-                strokeWidth = 2.dp
-            )
-        } else {
-            androidx.compose.material3.IconButton(onClick = onCheckUpdates) {
-                androidx.compose.material3.Icon(
-                    Icons.Rounded.SystemUpdateAlt,
-                    contentDescription = "بررسی به‌روزرسانی",
-                    tint = Color(0xFFB6A1FF)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeDashboard(
-    onCreate: () -> Unit,
-    onAdvanced: () -> Unit,
-    onReadyModels: () -> Unit,
-    onMotion: () -> Unit
-) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .background(StudioBackground)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF30206D), Color(0xFF1E2D63), Color(0xFF12364B))
-                    ),
-                    RoundedCornerShape(28.dp)
-                )
-                .padding(22.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0x33FFFFFF))
-                        .padding(horizontal = 11.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        "3D  CHARACTER  CREATOR",
-                        color = Color(0xFFE0D9FF),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Text(
-                    "شخصیت من، سبک من",
-                    color = Color.White,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    "آواتار دلخواهت را بساز؛ مو، لباس، چهره و ظاهرش را تغییر بده و به آن حرکت بده.",
-                    color = Color(0xFFD8E1F7),
-                    fontSize = 13.sp,
-                    lineHeight = 21.sp
-                )
-                Button(
-                    onClick = onCreate,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8A61FF)),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    androidx.compose.material3.Icon(Icons.Rounded.AutoAwesome, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("شروع ساخت شخصیت", fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            QuickFeatureCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Person,
-                title = "شخصیت‌های آماده",
-                subtitle = "انتخاب مدل",
-                onClick = onReadyModels
-            )
-            QuickFeatureCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Checkroom,
-                title = "لباس و استایل",
-                subtitle = "مو، لباس و کفش",
-                onClick = onCreate
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            QuickFeatureCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.Face,
-                title = "ویرایش پیشرفته",
-                subtitle = "چهره و فرم بدن",
-                onClick = onAdvanced
-            )
-            QuickFeatureCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.PlayArrow,
-                title = "حرکت و رقص",
-                subtitle = "پیش‌نمایش انیمیشن",
-                onClick = onMotion
-            )
-        }
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioCard),
-            shape = RoundedCornerShape(22.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF263B67)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.material3.Icon(
-                        Icons.Rounded.ViewInAr,
-                        contentDescription = null,
-                        tint = Color(0xFF81D8FF)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("خروجی سه‌بعدی", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text(
-                        "تصویر، GLB و VRM را ذخیره کن.",
-                        color = Color(0xFF9EADCC),
-                        fontSize = 12.sp
-                    )
-                }
-                Text("↗", color = Color(0xFF9B80FF), fontSize = 22.sp)
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-    }
-}
-
-@Composable
-private fun QuickFeatureCard(
-    modifier: Modifier,
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = StudioCard),
-        shape = RoundedCornerShape(22.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF28244C)),
-                contentAlignment = Alignment.Center
-            ) {
-                androidx.compose.material3.Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = Color(0xFFB5A1FF)
-                )
-            }
-            Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(subtitle, color = Color(0xFF9EADCC), fontSize = 11.sp)
-        }
-    }
-}
-
-@Composable
-private fun StudioPage(
-    selectedEngine: Int,
-    onEngineChange: (Int) -> Unit,
-    webViewState: androidx.compose.runtime.MutableState<WebView?>
-) {
-    val urls = listOf(
-        "https://grab3d.com/tools/character-mixer/",
-        "https://appassets.androidplatform.net/assets/charactercreator/index.html?lang=en&outfit=tshirt,jeans,shoes",
-        "https://appassets.androidplatform.net/assets/avatarstudio/index.html"
-    )
-    val targetUrl = urls[selectedEngine]
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp)) {
-            Text(
-                "استودیوی ساخت آواتار",
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                "یک مدل انتخاب کن و ظاهرش را به سلیقهٔ خودت تغییر بده.",
-                color = Color(0xFF9AA9C8),
-                fontSize = 12.sp
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(selectedEngine == 0, { onEngineChange(0) }, label = { Text("آواتار زیبا") })
-            FilterChip(selectedEngine == 1, { onEngineChange(1) }, label = { Text("ویرایشگر پیشرفته") })
-            FilterChip(selectedEngine == 2, { onEngineChange(2) }, label = { Text("مدل‌های آماده") })
-        }
-
-        if (selectedEngine == 0) {
-            Text(
-                "این بخش برای بارگذاری مدل‌ها و خروجی گرفتن به اینترنت نیاز دارد.",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                color = Color(0xFF8797B8),
-                fontSize = 10.sp
-            )
-        }
-
         AndroidView(
-            modifier = Modifier.fillMaxSize().padding(top = 4.dp),
+            modifier = Modifier.fillMaxSize(),
             factory = { viewContext ->
                 val assetLoader = WebViewAssetLoader.Builder()
                     .addPathHandler("/assets/", BundledAssetHandler(viewContext.assets))
@@ -752,7 +382,7 @@ private fun StudioPage(
                     webViewState.value = this
                     isFocusable = true
                     isFocusableInTouchMode = true
-                    setBackgroundColor(android.graphics.Color.rgb(17, 21, 31))
+                    setBackgroundColor(android.graphics.Color.rgb(8, 13, 30))
                     setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
                     settings.apply {
@@ -770,7 +400,6 @@ private fun StudioPage(
                         mediaPlaybackRequiresUserGesture = true
                     }
 
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     setDownloadListener(
                         DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                             val uri = Uri.parse(url)
@@ -791,25 +420,11 @@ private fun StudioPage(
                                             fileName
                                         )
                                     if (!mimeType.isNullOrBlank()) request.setMimeType(mimeType)
-                                    if (!userAgent.isNullOrBlank()) {
-                                        request.addRequestHeader("User-Agent", userAgent)
-                                    }
-                                    CookieManager.getInstance().getCookie(url)?.let {
-                                        request.addRequestHeader("Cookie", it)
-                                    }
-                                    viewContext.getSystemService(DownloadManager::class.java)
-                                        .enqueue(request)
-                                    Toast.makeText(
-                                        viewContext,
-                                        "دانلود فایل آغاز شد.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                    if (!userAgent.isNullOrBlank()) request.addRequestHeader("User-Agent", userAgent)
+                                    viewContext.getSystemService(DownloadManager::class.java).enqueue(request)
+                                    Toast.makeText(viewContext, "دانلود فایل آغاز شد.", Toast.LENGTH_LONG).show()
                                 } catch (_: Exception) {
-                                    Toast.makeText(
-                                        viewContext,
-                                        "دانلود این فایل انجام نشد.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                    Toast.makeText(viewContext, "دانلود فایل انجام نشد.", Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
@@ -828,11 +443,7 @@ private fun StudioPage(
                             request: WebResourceRequest
                         ): Boolean {
                             if (!request.isForMainFrame) return false
-                            val host = request.url.host.orEmpty()
-                            val isAppHost = host == "appassets.androidplatform.net"
-                            val isMixerHost =
-                                host == "grab3d.com" || host.endsWith(".grab3d.com")
-                            if (isAppHost || isMixerHost) return false
+                            if (request.url.host == "appassets.androidplatform.net") return false
                             return try {
                                 viewContext.startActivity(Intent(Intent.ACTION_VIEW, request.url))
                                 true
@@ -843,20 +454,15 @@ private fun StudioPage(
 
                         override fun onPageFinished(view: WebView, url: String) {
                             super.onPageFinished(view, url)
-                            val host = Uri.parse(url).host.orEmpty()
-                            if (host == "grab3d.com" || host.endsWith(".grab3d.com")) {
+                            if (Uri.parse(url).host == "appassets.androidplatform.net") {
                                 view.addJavascriptInterface(downloadBridge, "AvatarDownload")
                                 view.evaluateJavascript(BLOB_DOWNLOAD_HOOK, null)
-                            } else {
-                                view.removeJavascriptInterface("AvatarDownload")
                             }
                         }
                     }
-                    loadUrl(targetUrl)
+
+                    loadUrl("https://appassets.androidplatform.net/assets/avatarstudio/index.html")
                 }
-            },
-            update = { webView ->
-                if (webView.url != targetUrl) webView.loadUrl(targetUrl)
             },
             onRelease = { webView ->
                 webViewState.value = null
@@ -865,90 +471,43 @@ private fun StudioPage(
                 webView.destroy()
             }
         )
-    }
-}
 
-@Composable
-private fun MotionDashboard(onOpenStudio: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Text("حرکت و انیمیشن", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioCard),
-            shape = RoundedCornerShape(24.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                androidx.compose.material3.Icon(
-                    Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color(0xFFB5A1FF),
-                    modifier = Modifier.size(38.dp)
-                )
-                Text("به آواتارت حرکت بده", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "برای پیش‌نمایش حرکت‌ها، رقص‌ها و ژست‌ها وارد استودیوی آواتار شو.",
-                    color = Color(0xFF9EADCC),
-                    fontSize = 13.sp,
-                    lineHeight = 21.sp
-                )
-                Button(
-                    onClick = onOpenStudio,
-                    colors = ButtonDefaults.buttonColors(containerColor = StudioAccent)
-                ) { Text("بازکردن استودیوی حرکت") }
-            }
+        if (isCheckingForUpdate) {
+            CircularProgressIndicator(
+                modifier = Modifier.align(Alignment.TopEnd).padding(14.dp).size(20.dp),
+                color = Color(0xFF9B7CFF),
+                strokeWidth = 2.dp
+            )
         }
-        Text(
-            "خروجی‌های متحرک و مدل‌های سه‌بعدی را می‌توانی از داخل ویرایشگر ذخیره کنی.",
-            color = Color(0xFF8797B8),
-            fontSize = 12.sp
-        )
     }
-}
 
-@Composable
-private fun FilesDashboard() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Text("فایل‌های من", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Card(
-            colors = CardDefaults.cardColors(containerColor = StudioCard),
-            shape = RoundedCornerShape(22.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                androidx.compose.material3.Icon(
-                    Icons.Rounded.FolderOpen,
-                    contentDescription = null,
-                    tint = Color(0xFF9FCFFF),
-                    modifier = Modifier.size(34.dp)
-                )
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("خروجی‌های آواتار", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Downloads / Avatar Studio", color = Color(0xFF9EADCC), fontSize = 12.sp)
+    if (updateInfo != null) {
+        AlertDialog(
+            onDismissRequest = onDismissUpdate,
+            containerColor = Color(0xFF18223B),
+            title = {
+                Text("نسخهٔ جدید آماده است", color = Color.White, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("نسخهٔ " + updateInfo.versionName + " برای نصب منتشر شده است.", color = Color(0xFFE7ECFA))
+                    Text(updateInfo.notes, color = Color(0xFFB8C3DD))
+                    Text(
+                        "پس از دانلود، نصب را در اندروید تأیید کن.",
+                        color = Color(0xFF95A4C8),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onDownloadUpdate(updateInfo) },
+                    colors = ButtonDefaults.buttonColors(containerColor = StudioAccent)
+                ) { Text("دانلود و نصب") }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissUpdate) { Text("بعداً") }
             }
-        }
-        Text(
-            "تصویرها و مدل‌های خروجی مانند PNG، GLB و VRM در این مسیر ذخیره می‌شوند.",
-            color = Color(0xFF8797B8),
-            fontSize = 12.sp,
-            lineHeight = 20.sp
         )
     }
 }
